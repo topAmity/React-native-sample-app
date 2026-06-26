@@ -1,0 +1,90 @@
+diff --git a/node_modules/@amityco/ts-sdk-react-native/dist/index.cjs.js b/node_modules/@amityco/ts-sdk-react-native/dist/index.cjs.js
+index 4f946b6..2da5329 100644
+--- a/node_modules/@amityco/ts-sdk-react-native/dist/index.cjs.js
++++ b/node_modules/@amityco/ts-sdk-react-native/dist/index.cjs.js
+@@ -2019,6 +2019,40 @@ const createHttpTransport = (endpoint) => {
+          */
+     });
+     instance.defaults.withCredentials = false;
++    // FIX (Bug 2, React Native only): RN's FormData has getParts() but no Symbol.toStringTag,
++    // so axios's isFormData() fails to recognize it. axios then runs its default transformRequest,
++    // which re-serializes the body and emits `application/x-www-form-urlencoded` instead of the
++    // intended `multipart/form-data` (server + RN/OkHttp reject it as
++    // "multipart != application/x-www-form-urlencoded"). We intercept at the transformRequest
++    // layer (BEFORE axios serializes) and hand an RN FormData straight to the adapter untouched,
++    // deleting the JS Content-Type so RN's native networking sets `multipart/form-data; boundary=...`
++    // itself. Guard is `typeof data.getParts === 'function'`, which uniquely identifies RN's
++    // FormData: web FormData and Node's form-data have no getParts(), so this is a strict no-op on
++    // web (React UIKit), Node, and any non-FormData request body. // amityRnFormDataPassthrough
++    try {
++        const __amityDefaultTransform = [].concat(axios__default["default"].defaults.transformRequest || []);
++        instance.defaults.transformRequest = [function (data, headers) {
++            if (data && typeof data.getParts === 'function') {
++                // Keep a multipart Content-Type (do NOT delete it: axios backfills the POST default
++                // application/x-www-form-urlencoded whenever Content-Type is absent). Return the RN
++                // FormData untouched so axios does not re-serialize it; RN/OkHttp regenerates the
++                // multipart boundary on the wire.
++                if (headers) {
++                    if (typeof headers.set === 'function')
++                        headers.set('Content-Type', 'multipart/form-data', true);
++                    else
++                        headers['Content-Type'] = 'multipart/form-data';
++                }
++                return data;
++            }
++            let result = data;
++            for (let i = 0; i < __amityDefaultTransform.length; i++) {
++                result = __amityDefaultTransform[i].call(this, result, headers);
++            }
++            return result;
++        }];
++    }
++    catch (e) { /* leave the default transformRequest unchanged on any failure */ }
+     instance.interceptors.request.use(config => {
+         // do not check expiration for token creation url
+         if (config.url === '/api/v5/sessions') {
+diff --git a/node_modules/@amityco/ts-sdk-react-native/dist/index.esm.js b/node_modules/@amityco/ts-sdk-react-native/dist/index.esm.js
+index 2dc108d..6c2a11c 100644
+--- a/node_modules/@amityco/ts-sdk-react-native/dist/index.esm.js
++++ b/node_modules/@amityco/ts-sdk-react-native/dist/index.esm.js
+@@ -1985,6 +1985,40 @@ const createHttpTransport = (endpoint) => {
+          */
+     });
+     instance.defaults.withCredentials = false;
++    // FIX (Bug 2, React Native only): RN's FormData has getParts() but no Symbol.toStringTag,
++    // so axios's isFormData() fails to recognize it. axios then runs its default transformRequest,
++    // which re-serializes the body and emits `application/x-www-form-urlencoded` instead of the
++    // intended `multipart/form-data` (server + RN/OkHttp reject it as
++    // "multipart != application/x-www-form-urlencoded"). We intercept at the transformRequest
++    // layer (BEFORE axios serializes) and hand an RN FormData straight to the adapter untouched,
++    // deleting the JS Content-Type so RN's native networking sets `multipart/form-data; boundary=...`
++    // itself. Guard is `typeof data.getParts === 'function'`, which uniquely identifies RN's
++    // FormData: web FormData and Node's form-data have no getParts(), so this is a strict no-op on
++    // web (React UIKit), Node, and any non-FormData request body. // amityRnFormDataPassthrough
++    try {
++        const __amityDefaultTransform = [].concat(axios.defaults.transformRequest || []);
++        instance.defaults.transformRequest = [function (data, headers) {
++            if (data && typeof data.getParts === 'function') {
++                // Keep a multipart Content-Type (do NOT delete it: axios backfills the POST default
++                // application/x-www-form-urlencoded whenever Content-Type is absent). Return the RN
++                // FormData untouched so axios does not re-serialize it; RN/OkHttp regenerates the
++                // multipart boundary on the wire.
++                if (headers) {
++                    if (typeof headers.set === 'function')
++                        headers.set('Content-Type', 'multipart/form-data', true);
++                    else
++                        headers['Content-Type'] = 'multipart/form-data';
++                }
++                return data;
++            }
++            let result = data;
++            for (let i = 0; i < __amityDefaultTransform.length; i++) {
++                result = __amityDefaultTransform[i].call(this, result, headers);
++            }
++            return result;
++        }];
++    }
++    catch (e) { /* leave the default transformRequest unchanged on any failure */ }
+     instance.interceptors.request.use(config => {
+         // do not check expiration for token creation url
+         if (config.url === '/api/v5/sessions') {
